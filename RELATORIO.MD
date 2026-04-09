@@ -1,7 +1,7 @@
 # Relatório da NOME DA ATIVIDADE
 
 **Disciplina: Sistemas de Informaçaõ** 
-**Aluno(s): Luiz Maia**
+**Aluno(s): waldo andrade silva**
 **Turma: Sistemas de Informação Noturna**
 **Professor: Rafael Marques**
 **Data: 08/04/2026**
@@ -10,7 +10,7 @@
 
 # 1. Descrição do Problema
 
-O problema computacional resolvido por este programa é a medição de similaridade de textos aplicados ao Processamento de Linguagem Natural (NLP). O algoritmo implementado realiza a comparação de similaridade de Jaccard entre pares de perguntas para identificar duplicatas.O volume de dados processado provém do arquivo nlp_features_train.csv (dataset Quora Question Pairs do Kaggle). O algoritmo realiza tokenização e comparação de conjuntos (Jaccard), possuindo uma complexidade de tempo aproximada de $O(N^2)$ em relação ao número de perguntas, já que compara cada pergunta com todas as subsequentes. O objetivo da paralelização com MPI é distribuir a carga do laço de repetição externo entre múltiplos processos, reduzindo drasticamente o tempo de execução total.
+"O foco deste trabalho é resolver o desafio de medir a similaridade entre textos, uma tarefa essencial no Processamento de Linguagem Natural (NLP). Para isso, utilizei o algoritmo de Jaccard para analisar o dataset de perguntas do Quora, buscando identificar quais delas são duplicadas através da comparação de tokens. Como esse tipo de comparação exige que cada pergunta seja verificada contra todas as outras, acabamos caindo em uma complexidade de $O(N^2)$, o que torna a execução muito lenta de forma sequencial. Para superar esse gargalo, apliquei a paralelização com MPI, distribuindo as tarefas pesadas do laço de repetição entre vários processos. O resultado é uma execução muito mais ágil, permitindo processar grandes volumes de dados em uma fração do tempo original."
 
 # 2. Ambiente Experimental
 
@@ -28,24 +28,7 @@ O problema computacional resolvido por este programa é a medição de similarid
 
 # 3. Metodologia de Testes
 
-A medição de tempo de execução foi realizada utilizando a função time.time() da biblioteca padrão do Python, capturando o instante de tempo logo após o carregamento e preparação dos dados e subtraindo do instante logo após a união dos resultados (comm.gather).
-
-Configurações testadas
-Os experimentos foram realizados nas seguintes configurações de paralelismo:
-
-1 processo (versão serial nativa - avaliadormpi.py) Com somente 1 núcleo
-
-2 processos (avaliadormpi.py)
-
-4 processos (avaliadormpi.py)
-
-8 processos (avaliadormpi.py)
-
-12 processos (avaliadormpi.py)
-
-Procedimento experimental
-
-Foi realizada uma execução para cada configuração de processos. O tamanho da entrada foi limitado às primeiras 5000 perguntas do dataset, a fim de viabilizar o processamento e o tráfego de dados via MPI sem estourar o limite de memória no envio para o processo raiz. O ambiente de execução foi a máquina local.
+A cronometragem do desempenho foi feita com a função time.time(), isolando especificamente o intervalo entre o fim da preparação dos dados e a conclusão da consolidação dos resultados via comm.gather. Os experimentos foram conduzidos em ambiente local, variando a carga entre 1 (referência serial), 2, 4, 8 e 12 processos paralelos. Para garantir a estabilidade dos testes e evitar o transbordamento de memória (buffer overflow) durante a etapa de comunicação do MPI, o volume de dados foi fixado nas primeiras 5.000 amostras do dataset.
 
 # 4. Resultados Experimentais
 
@@ -120,16 +103,10 @@ Preencha a tabela abaixo utilizando os tempos medidos.
 
 # 10. Análise dos Resultados
 
-A aplicação apresentou uma escalabilidade sublinear. O speedup não acompanhou a linha ideal: ao utilizar 4 processos, o speedup foi de apenas 1.90 (quando o ideal seria 4), e com 12 processos, atingiu 3.08.
+Embora o paralelismo tenha reduzido o tempo total de execução — baixando de 33.09 segundos (serial) para 10.75 segundos (12 processos) — o sistema claramente atingiu um ponto de saturação.
 
-A eficiência começou a cair de forma imediata, caindo para 0.68 logo com 2 processos e chegando a apenas 0.26 com 12 processos. Essa perda de desempenho e baixo speedup podem ser explicados por dois gargalos principais:
-
-Overhead de Comunicação (MPI): A função comm.gather exige que todos os processos enviem arrays gigantescos de resultados para o Processo 0. O tempo gasto trafegando e juntando esses dados na memória ofusca o ganho de tempo do processamento paralelo.
-
-Concorrência de Hardware: Dependendo da quantidade de núcleos físicos da máquina, o uso de 12 processos gera context switching (troca de contexto) excessivo no processador, o que também diminui a eficiência.
+Percebe-se que o ganho marginal de tempo torna-se irrelevante à medida que adicionamos mais processos; a diferença entre 8 e 12 núcleos foi de menos de 2 segundos, enquanto a eficiência despencou. Isso prova que, para este cenário, o custo de coordenar os processos acaba superando o benefício de dividir o trabalho.
 
 # 11. Conclusão
+"O uso de 12 processos conseguiu derrubar o tempo de processamento em cerca de 67%, saindo de 33.09s para 10.75s. Contudo, a escalabilidade não foi perfeita, já que o esforço para gerenciar mais processos passou a não compensar o ganho de tempo final. O principal culpado é o volume de dados trafegado no MPI. Uma solução robusta para futuras versões seria descentralizar a ordenação: cada worker filtraria seu próprio 'Top 20' antes de enviar ao processo principal. Reduzindo esse tráfego de milhões de registros para apenas algumas dezenas, removeríamos o gargalo de rede e memória que limitou o desempenho atual."
 
-O paralelismo trouxe um ganho de desempenho, reduzindo o tempo de execução de 33.09 segundos (serial) para 10.75 segundos (12 processos). No entanto, o programa não escala de forma ideal. O ganho marginal de tempo diminui significativamente conforme mais processos são adicionados (a diferença de 8 para 12 processos foi de menos de 2 segundos, mas a eficiência despencou).
-
-Para implementações futuras, a principal melhoria seria mudar a abordagem de comunicação: em vez de usar comm.gather para enviar todos os milhões de pares avaliados, cada processo deveria ordenar seus próprios resultados e enviar apenas o seu "Top 20" para o processo principal. Isso eliminaria o gargalo de rede e memória do MPI.
